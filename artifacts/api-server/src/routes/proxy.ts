@@ -10,7 +10,7 @@ async function fetchAdsb(path: string): Promise<unknown> {
       "Accept": "application/json",
       "User-Agent": "WORLDVIEW/1.0",
     },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) {
     throw new Error(`adsb.lol returned ${res.status}`);
@@ -30,7 +30,7 @@ router.get("/proxy/adsb/mil", async (req, res) => {
 
 router.get("/proxy/adsb/global", async (req, res) => {
   try {
-    const data = await fetchAdsb("/point/0/0/250");
+    const data = await fetchAdsb("/point/0/0/20000");
     res.json(data);
   } catch (err: unknown) {
     req.log.error({ err }, "adsb global proxy error");

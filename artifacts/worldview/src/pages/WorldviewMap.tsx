@@ -266,6 +266,14 @@ export default function WorldviewMap() {
   }, [mode, fetchData]);
 
   useEffect(() => {
+    if (!selectedAircraft) return;
+    const updated = aircraft.find((a) => a.hex === selectedAircraft.hex);
+    if (updated) {
+      setSelectedAircraft(updated);
+    }
+  }, [aircraft]);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!map || webglError) return;
 
@@ -296,7 +304,6 @@ export default function WorldviewMap() {
         svg.setAttribute("fill", markerColor);
         svg.style.transform = `rotate(${heading}deg)`;
         svg.style.filter = `drop-shadow(0 0 ${isSelected ? "5px" : "2px"} ${markerColor})`;
-        svg.style.transition = "all 0.3s ease";
 
         const path = document.createElementNS(svgNS, "path");
         path.setAttribute("d", "M12 2 L16 18 L12 15 L8 18 Z");
@@ -362,7 +369,6 @@ export default function WorldviewMap() {
       svg.setAttribute("fill", markerColor);
       svg.style.transform = `rotate(${heading}deg)`;
       svg.style.filter = `drop-shadow(0 0 ${isSelected ? "5px" : "2px"} ${markerColor})`;
-      svg.style.transition = "all 0.3s ease";
 
       const path = document.createElementNS(svgNS, "path");
       path.setAttribute("d", "M12 2 L16 18 L12 15 L8 18 Z");
