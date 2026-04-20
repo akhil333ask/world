@@ -16,6 +16,16 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
 
+## Artifacts
+
+### WORLDVIEW (`artifacts/worldview`)
+- Real-time tactical geospatial intelligence interface
+- Map engine: MapLibre GL JS with CARTO Dark Matter basemap
+- Flight data: ADS-B via adsb.lol (military + public aviation)
+- Features: live aircraft markers, heading rotation, click-to-inspect panel, 10s auto-refresh
+- CORS-safe: adsb.lol is proxied via Express API routes (`/api/proxy/adsb/mil`, `/api/proxy/adsb/global`)
+- Note: MapLibre requires WebGL — works in deployed/real browsers; Replit preview sandbox lacks GPU acceleration
+
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages
