@@ -38,4 +38,26 @@ router.get("/proxy/adsb/global", async (req, res) => {
   }
 });
 
+router.get("/proxy/adsb/area", async (req, res) => {
+  const lat = parseFloat(req.query["lat"] as string);
+  const lon = parseFloat(req.query["lon"] as string);
+  const radius = parseInt(req.query["radius"] as string, 10);
+
+  if (isNaN(lat) || isNaN(lon) || isNaN(radius) || radius < 10 || radius > 20000) {
+    res.status(400).json({ error: "invalid params: lat, lon, radius (10-20000) required" });
+    return;
+  }
+
+  const clampedLat = Math.max(-90, Math.min(90, lat));
+  const clampedLon = Math.max(-180, Math.min(180, lon));
+
+  try {
+    const data = await fetchAdsb(`/point/${clampedLat}/${clampedLon}/${radius}`);
+    res.json(data);
+  } catch (err: unknown) {
+    req.log.error({ err }, "adsb area proxy error");
+    res.status(502).json({ error: "upstream error" });
+  }
+});
+
 export default router;

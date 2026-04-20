@@ -12,15 +12,15 @@ interface Aircraft {
   squawk?: string;
   t?: string;
   desc?: string;
-  seen?: number;
   r?: string;
-  messages?: number;
 }
 
 type FilterMode = "civil" | "military";
+type AreaMode = "global" | "local";
 
 const MIL_COLOR = "#ff6b35";
 const CIV_COLOR = "#00ffff";
+const RADIUS_OPTIONS = [100, 250, 500, 1000, 2500];
 
 function formatAlt(alt: number | string | undefined): string {
   if (alt === undefined || alt === null) return "N/A";
@@ -36,82 +36,70 @@ function formatSpeed(gs: number | undefined): string {
 }
 
 function formatCallsign(a: Aircraft): string {
-  return (a.flight?.trim() || a.hex?.toUpperCase() || "UNKNOWN");
+  return a.flight?.trim() || a.hex?.toUpperCase() || "UNKNOWN";
 }
 
-function AircraftSVG({ isMil, size = 14 }: { isMil: boolean; size?: number }) {
+function createAircraftSdfImage(size = 32): { width: number; height: number; data: Uint8Array } {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const cx = size / 2;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = "white";
+
+  ctx.beginPath();
+  ctx.moveTo(cx, 1);
+  ctx.lineTo(cx + size * 0.26, size - 3);
+  ctx.lineTo(cx, size * 0.7);
+  ctx.lineTo(cx - size * 0.26, size - 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.globalAlpha = 0.75;
+  ctx.fillRect(size * 0.08, size * 0.38, size * 0.84, size * 0.13);
+  ctx.globalAlpha = 0.5;
+  ctx.fillRect(size * 0.2, size * 0.62, size * 0.6, size * 0.1);
+  ctx.globalAlpha = 1;
+
+  const imageData = ctx.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(imageData.data.buffer) };
+}
+
+function AircraftSVG({ isMil, size = 10 }: { isMil: boolean; size?: number }) {
   const color = isMil ? MIL_COLOR : CIV_COLOR;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} xmlns="http://www.w3.org/2000/svg">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
       <path d="M12 2 L16 18 L12 15 L8 18 Z" />
       <path d="M6 10 L18 10 L17 13 L12 11 L7 13 Z" fill={color} opacity="0.7" />
     </svg>
   );
 }
 
-function StatRow({ label, value, valueClass = "" }: { label: string; value: string; valueClass?: string }) {
+function StatRow({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="detail-row">
-      <span className="detail-label">{label}</span>
-      <span className={`detail-value ${valueClass}`}>{value}</span>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderBottom: "1px solid rgba(0,255,255,0.06)" }}>
+      <span style={{ fontSize: "9px", letterSpacing: "0.15em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase" }}>{label}</span>
+      <span style={{ fontSize: "11px", fontWeight: 500, letterSpacing: "0.05em", color: accent ? CIV_COLOR : "rgba(0,255,255,0.85)" }}>{value}</span>
     </div>
   );
 }
 
 function WebGLFallback() {
   return (
-    <div className="absolute inset-0 flex items-center justify-center" style={{ background: "#020408" }}>
-      <div className="text-center p-8" style={{ maxWidth: "400px" }}>
-        <div
-          className="mb-4"
-          style={{
-            fontSize: "10px",
-            letterSpacing: "0.3em",
-            color: "rgba(0,255,255,0.4)",
-            textTransform: "uppercase",
-          }}
-        >
-          SYSTEM NOTICE
-        </div>
-        <div
-          className="mb-2"
-          style={{
-            fontSize: "14px",
-            letterSpacing: "0.15em",
-            color: "#00ffff",
-            textShadow: "0 0 10px rgba(0,255,255,0.5)",
-          }}
-        >
-          WebGL Required
-        </div>
-        <div
-          style={{
-            fontSize: "10px",
-            letterSpacing: "0.08em",
-            color: "rgba(0,255,255,0.5)",
-            lineHeight: 1.8,
-          }}
-        >
-          The 3D map renderer requires WebGL acceleration.
-          <br />
-          This preview environment has hardware graphics
-          <br />
-          acceleration disabled.
-          <br /><br />
-          Deploy the app or open in a standard browser
-          <br />
+    <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#020408" }}>
+      <div style={{ textAlign: "center", maxWidth: 380, padding: 32 }}>
+        <div style={{ fontSize: "10px", letterSpacing: "0.3em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase", marginBottom: 12 }}>SYSTEM NOTICE</div>
+        <div style={{ fontSize: "14px", letterSpacing: "0.15em", color: "#00ffff", textShadow: "0 0 10px rgba(0,255,255,0.5)", marginBottom: 10 }}>WebGL Required</div>
+        <div style={{ fontSize: "10px", letterSpacing: "0.08em", color: "rgba(0,255,255,0.5)", lineHeight: 1.9 }}>
+          MapLibre needs hardware GPU acceleration.<br />
+          This preview sandbox disables it.<br /><br />
+          Deploy the app or open in a standard browser<br />
           to experience the full WORLDVIEW interface.
         </div>
-        <div
-          className="mt-6 px-4 py-2 inline-block"
-          style={{
-            border: "1px solid rgba(0,255,255,0.3)",
-            color: "rgba(0,255,255,0.6)",
-            fontSize: "9px",
-            letterSpacing: "0.2em",
-          }}
-        >
-          ADS-B LIVE FEED ACTIVE — MAP RENDERING UNAVAILABLE
+        <div style={{ marginTop: 20, padding: "6px 14px", display: "inline-block", border: "1px solid rgba(0,255,255,0.3)", color: "rgba(0,255,255,0.5)", fontSize: "9px", letterSpacing: "0.2em" }}>
+          ADS-B LIVE FEED ACTIVE
         </div>
       </div>
     </div>
@@ -121,9 +109,12 @@ function WebGLFallback() {
 export default function WorldviewMap() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const mapLoaded = useRef(false);
+  const pendingUpdate = useRef<GeoJSON.FeatureCollection | null>(null);
 
   const [mode, setMode] = useState<FilterMode>("civil");
+  const [areaMode, setAreaMode] = useState<AreaMode>("global");
+  const [radius, setRadius] = useState(500);
   const [aircraft, setAircraft] = useState<Aircraft[]>([]);
   const [selectedAircraft, setSelectedAircraft] = useState<Aircraft | null>(null);
   const [loading, setLoading] = useState(false);
@@ -132,53 +123,95 @@ export default function WorldviewMap() {
   const [civCount, setCivCount] = useState(0);
   const [milCount, setMilCount] = useState(0);
   const [webglError, setWebglError] = useState(false);
+  const [mapLoadedState, setMapLoadedState] = useState(false);
+
   const selectedRef = useRef<Aircraft | null>(null);
-
   selectedRef.current = selectedAircraft;
+  const aircraftRef = useRef<Aircraft[]>([]);
+  aircraftRef.current = aircraft;
+  const modeRef = useRef<FilterMode>("civil");
+  modeRef.current = mode;
 
-  const handleSelectAircraft = useCallback((a: Aircraft) => {
-    setSelectedAircraft(a);
-    if (mapRef.current && a.lat !== undefined && a.lon !== undefined) {
-      mapRef.current.flyTo({
-        center: [a.lon, a.lat],
-        zoom: Math.max(mapRef.current.getZoom(), 6),
-        duration: 800,
-      });
-    }
+  const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+  const buildGeoJson = useCallback((data: Aircraft[], selectedHex: string | undefined, isMil: boolean): GeoJSON.FeatureCollection => {
+    const color = isMil ? MIL_COLOR : CIV_COLOR;
+    const selectedColor = isMil ? "#ff8c42" : "#aaffff";
+    return {
+      type: "FeatureCollection",
+      features: data
+        .filter((a) => a.lat !== undefined && a.lon !== undefined)
+        .map((a) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [a.lon!, a.lat!] },
+          properties: {
+            hex: a.hex,
+            heading: a.track ?? 0,
+            color: a.hex === selectedHex ? selectedColor : color,
+            size: a.hex === selectedHex ? 1.3 : 0.75,
+            flight: a.flight?.trim() || a.hex,
+            alt_baro: a.alt_baro ?? null,
+            gs: a.gs ?? null,
+            t: a.t || "",
+            squawk: a.squawk || "",
+            r: a.r || "",
+            lat: a.lat,
+            lon: a.lon,
+          },
+        })),
+    };
   }, []);
 
-  const fetchData = useCallback(async (currentMode: FilterMode) => {
+  const pushToMap = useCallback((geojson: GeoJSON.FeatureCollection) => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded.current) {
+      pendingUpdate.current = geojson;
+      return;
+    }
+    const src = map.getSource("aircraft") as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(geojson);
+  }, []);
+
+  const fetchData = useCallback(async (currentMode: FilterMode, currentAreaMode: AreaMode, currentRadius: number) => {
     setLoading(true);
     setError(null);
     try {
-      let data: Aircraft[] = [];
+      let url: string;
+      if (currentMode === "military") {
+        url = `${base}/api/proxy/adsb/mil`;
+      } else if (currentAreaMode === "local" && mapRef.current) {
+        const center = mapRef.current.getCenter();
+        const lat = center.lat.toFixed(4);
+        const lon = center.lng.toFixed(4);
+        url = `${base}/api/proxy/adsb/area?lat=${lat}&lon=${lon}&radius=${currentRadius}`;
+      } else {
+        url = `${base}/api/proxy/adsb/global`;
+      }
 
-      const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+      const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const raw: Aircraft[] = json.ac || json.aircraft || [];
+      const data = raw.filter((a) => a.lat !== undefined && a.lon !== undefined);
 
       if (currentMode === "military") {
-        const res = await fetch(`${base}/api/proxy/adsb/mil`, {
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const raw: Aircraft[] = json.ac || json.aircraft || [];
-        data = raw.filter((a) => a.lat !== undefined && a.lon !== undefined);
         setMilCount(data.length);
       } else {
-        const res = await fetch(`${base}/api/proxy/adsb/global`, {
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const raw: Aircraft[] = json.ac || json.aircraft || [];
-        data = raw
-          .filter((a) => a.lat !== undefined && a.lon !== undefined)
-          .slice(0, 800);
         setCivCount(data.length);
       }
 
       setAircraft(data);
       setLastUpdate(new Date());
+
+      const isMil = currentMode === "military";
+      const selectedHex = selectedRef.current?.hex;
+      const geojson = buildGeoJson(data, selectedHex, isMil);
+      pushToMap(geojson);
+
+      if (selectedRef.current) {
+        const updated = data.find((a) => a.hex === selectedRef.current!.hex);
+        if (updated) setSelectedAircraft(updated);
+      }
     } catch (e: unknown) {
       if (e instanceof Error && e.name !== "AbortError") {
         setError("FEED INTERRUPTED");
@@ -186,14 +219,12 @@ export default function WorldviewMap() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [base, buildGeoJson, pushToMap]);
 
   useEffect(() => {
-    if (!mapContainer.current) return;
-    if (webglError) return;
+    if (!mapContainer.current || webglError) return;
 
     let map: maplibregl.Map;
-
     try {
       map = new maplibregl.Map({
         container: mapContainer.current,
@@ -212,15 +243,7 @@ export default function WorldviewMap() {
               maxzoom: 19,
             },
           },
-          layers: [
-            {
-              id: "carto-tiles",
-              type: "raster",
-              source: "carto",
-              minzoom: 0,
-              maxzoom: 22,
-            },
-          ],
+          layers: [{ id: "carto-tiles", type: "raster", source: "carto" }],
           glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
         },
         center: [0, 20],
@@ -232,8 +255,8 @@ export default function WorldviewMap() {
       });
 
       map.on("error", (e) => {
-        const msg = (e.error as Error)?.message || "";
-        if (msg.includes("WebGL") || msg.includes("webgl") || msg.includes("context")) {
+        const msg = String((e.error as Error)?.message || "");
+        if (msg.toLowerCase().includes("webgl") || msg.includes("context") || msg.includes("WebGL")) {
           setWebglError(true);
         }
       });
@@ -241,385 +264,340 @@ export default function WorldviewMap() {
       map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "bottom-right");
       map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
+      map.on("load", () => {
+        const imgData = createAircraftSdfImage(32);
+        map.addImage("aircraft-icon", imgData, { sdf: true });
+
+        map.addSource("aircraft", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+
+        map.addLayer({
+          id: "aircraft-layer",
+          type: "symbol",
+          source: "aircraft",
+          layout: {
+            "icon-image": "aircraft-icon",
+            "icon-rotate": ["get", "heading"],
+            "icon-rotation-alignment": "map",
+            "icon-pitch-alignment": "map",
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+            "icon-size": ["get", "size"],
+          },
+          paint: {
+            "icon-color": ["get", "color"],
+            "icon-opacity": 0.92,
+          },
+        });
+
+        map.on("click", "aircraft-layer", (e) => {
+          const features = e.features;
+          if (!features?.length) return;
+          const hex = features[0].properties?.hex as string;
+          const found = aircraftRef.current.find((a) => a.hex === hex);
+          if (found) setSelectedAircraft(found);
+        });
+
+        map.on("mouseenter", "aircraft-layer", () => {
+          map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", "aircraft-layer", () => {
+          map.getCanvas().style.cursor = "";
+        });
+
+        mapLoaded.current = true;
+        setMapLoadedState(true);
+
+        if (pendingUpdate.current) {
+          const src = map.getSource("aircraft") as maplibregl.GeoJSONSource | undefined;
+          if (src) src.setData(pendingUpdate.current);
+          pendingUpdate.current = null;
+        }
+      });
+
       mapRef.current = map;
     } catch {
       setWebglError(true);
     }
 
     return () => {
-      try {
-        map?.remove();
-      } catch {
-        // ignore
-      }
+      mapLoaded.current = false;
+      try { map?.remove(); } catch { /* ignore */ }
       mapRef.current = null;
     };
   }, [webglError]);
 
   useEffect(() => {
-    fetchData(mode);
-  }, [mode, fetchData]);
+    fetchData(mode, areaMode, radius);
+  }, [mode, areaMode, radius, fetchData]);
 
   useEffect(() => {
-    const interval = setInterval(() => fetchData(mode), 10000);
+    const interval = setInterval(() => fetchData(mode, areaMode, radius), 10000);
     return () => clearInterval(interval);
-  }, [mode, fetchData]);
+  }, [mode, areaMode, radius, fetchData]);
 
   useEffect(() => {
-    if (!selectedAircraft) return;
-    const updated = aircraft.find((a) => a.hex === selectedAircraft.hex);
-    if (updated) {
-      setSelectedAircraft(updated);
-    }
-  }, [aircraft]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || webglError) return;
-
+    if (!mapLoadedState) return;
     const isMil = mode === "military";
-    const color = isMil ? MIL_COLOR : CIV_COLOR;
-    const existingKeys = new Set(markersRef.current.keys());
-    const newKeys = new Set<string>();
+    const geojson = buildGeoJson(aircraft, selectedAircraft?.hex, isMil);
+    pushToMap(geojson);
+  }, [selectedAircraft, mapLoadedState, aircraft, mode, buildGeoJson, pushToMap]);
 
-    aircraft.forEach((a) => {
-      if (a.lat === undefined || a.lon === undefined) return;
-      const key = a.hex;
-      newKeys.add(key);
+  const handleSelectAircraft = useCallback((a: Aircraft) => {
+    setSelectedAircraft(a);
+    if (mapRef.current && a.lat !== undefined && a.lon !== undefined) {
+      mapRef.current.flyTo({ center: [a.lon, a.lat], zoom: Math.max(mapRef.current.getZoom(), 5), duration: 700 });
+    }
+  }, []);
 
-      const heading = a.track ?? 0;
-      const isSelected = selectedRef.current?.hex === key;
-      const markerColor = isSelected ? (isMil ? "#ff8c42" : "#aaffff") : color;
-
-      const makeMarkerEl = () => {
-        const el = document.createElement("div");
-        el.className = "aircraft-marker";
-        el.style.cssText = "width:20px;height:20px;display:flex;align-items:center;justify-content:center;cursor:pointer;";
-
-        const svgNS = "http://www.w3.org/2000/svg";
-        const svg = document.createElementNS(svgNS, "svg");
-        svg.setAttribute("width", isSelected ? "18" : "12");
-        svg.setAttribute("height", isSelected ? "18" : "12");
-        svg.setAttribute("viewBox", "0 0 24 24");
-        svg.setAttribute("fill", markerColor);
-        svg.style.transform = `rotate(${heading}deg)`;
-        svg.style.filter = `drop-shadow(0 0 ${isSelected ? "5px" : "2px"} ${markerColor})`;
-
-        const path = document.createElementNS(svgNS, "path");
-        path.setAttribute("d", "M12 2 L16 18 L12 15 L8 18 Z");
-        svg.appendChild(path);
-
-        const wing = document.createElementNS(svgNS, "path");
-        wing.setAttribute("d", "M6 10 L18 10 L17 13 L12 11 L7 13 Z");
-        wing.setAttribute("fill", markerColor);
-        wing.setAttribute("opacity", "0.7");
-        svg.appendChild(wing);
-
-        el.appendChild(svg);
-        el.addEventListener("click", (e) => {
-          e.stopPropagation();
-          setSelectedAircraft(a);
-        });
-        return el;
-      };
-
-      if (markersRef.current.has(key)) {
-        const existing = markersRef.current.get(key)!;
-        existing.setLngLat([a.lon!, a.lat!]);
-        const newEl = makeMarkerEl();
-        const oldEl = existing.getElement();
-        oldEl.innerHTML = newEl.innerHTML;
-        oldEl.style.cssText = newEl.style.cssText;
-      } else {
-        const el = makeMarkerEl();
-        const marker = new maplibregl.Marker({ element: el, anchor: "center" })
-          .setLngLat([a.lon, a.lat])
-          .addTo(map);
-        markersRef.current.set(key, marker);
-      }
-    });
-
-    existingKeys.forEach((key) => {
-      if (!newKeys.has(key)) {
-        markersRef.current.get(key)?.remove();
-        markersRef.current.delete(key);
-      }
-    });
-  }, [aircraft, mode, webglError]);
-
-  useEffect(() => {
-    if (webglError) return;
-    markersRef.current.forEach((marker, key) => {
-      const a = aircraft.find((ac) => ac.hex === key);
-      if (!a) return;
-      const isMil = mode === "military";
-      const color = isMil ? MIL_COLOR : CIV_COLOR;
-      const isSelected = selectedAircraft?.hex === key;
-      const heading = a.track ?? 0;
-      const markerColor = isSelected ? (isMil ? "#ff8c42" : "#aaffff") : color;
-
-      const el = marker.getElement();
-      const svgNS = "http://www.w3.org/2000/svg";
-      el.innerHTML = "";
-
-      const svg = document.createElementNS(svgNS, "svg");
-      svg.setAttribute("width", isSelected ? "18" : "12");
-      svg.setAttribute("height", isSelected ? "18" : "12");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("fill", markerColor);
-      svg.style.transform = `rotate(${heading}deg)`;
-      svg.style.filter = `drop-shadow(0 0 ${isSelected ? "5px" : "2px"} ${markerColor})`;
-
-      const path = document.createElementNS(svgNS, "path");
-      path.setAttribute("d", "M12 2 L16 18 L12 15 L8 18 Z");
-      svg.appendChild(path);
-
-      const wing = document.createElementNS(svgNS, "path");
-      wing.setAttribute("d", "M6 10 L18 10 L17 13 L12 11 L7 13 Z");
-      wing.setAttribute("fill", markerColor);
-      wing.setAttribute("opacity", "0.7");
-      svg.appendChild(wing);
-
-      el.appendChild(svg);
-    });
-  }, [selectedAircraft, aircraft, mode, webglError]);
-
-  const displayedAircraft = aircraft.slice(0, 80);
+  const displayedAircraft = aircraft.slice(0, 100);
+  const isMil = mode === "military";
+  const accentColor = isMil ? MIL_COLOR : CIV_COLOR;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-black select-none" style={{ fontFamily: "'Share Tech Mono', 'Courier New', monospace" }}>
-      <div ref={mapContainer} className="absolute inset-0" />
+    <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden", background: "#020408", fontFamily: "'Share Tech Mono','Courier New',monospace", userSelect: "none" }}>
+      <div ref={mapContainer} style={{ position: "absolute", inset: 0 }} />
 
       {webglError && <WebGLFallback />}
 
-      {!webglError && <div className="grid-overlay" />}
+      {!webglError && (
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", backgroundImage: "linear-gradient(rgba(0,255,255,0.012) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,255,0.012) 1px,transparent 1px)", backgroundSize: "60px 60px", zIndex: 1 }} />
+      )}
 
-      <div className="absolute left-0 top-0 bottom-0 z-10 flex flex-col" style={{ width: "300px" }}>
-        <div className="glass-panel h-full flex flex-col overflow-hidden relative" style={{ borderRadius: 0, borderLeft: "none", borderTop: "none", borderBottom: "none" }}>
-          <div className="scan-line" />
+      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 300, zIndex: 10, display: "flex", flexDirection: "column" }}>
+        <div style={{
+          height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", position: "relative",
+          background: "rgba(2,4,8,0.9)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)",
+          borderRight: "1px solid rgba(0,255,255,0.15)",
+          boxShadow: "inset -1px 0 0 rgba(0,255,255,0.05), 4px 0 30px rgba(0,0,0,0.6)"
+        }}>
+          <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.6),transparent)", animation: "scan 4s linear infinite", zIndex: 2 }} />
 
-          <div className="px-4 pt-4 pb-3 flex-shrink-0">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="status-indicator status-live pulse-dot" />
-              <span style={{ fontSize: "13px", letterSpacing: "0.35em", color: "#00ffff", textShadow: "0 0 8px rgba(0,255,255,0.5)", textTransform: "uppercase", fontWeight: 700 }}>
-                WORLDVIEW
-              </span>
-              <span className="blink ml-auto" style={{ color: "rgba(0,255,255,0.6)", fontSize: "10px" }}>_</span>
+          <div style={{ padding: "14px 16px 10px", flexShrink: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
+              <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#00ffff", boxShadow: "0 0 6px rgba(0,255,255,0.8)", animation: "pulse-glow 2s ease-in-out infinite" }} />
+              <span style={{ fontSize: 13, letterSpacing: "0.35em", color: "#00ffff", textShadow: "0 0 8px rgba(0,255,255,0.5)", textTransform: "uppercase", fontWeight: 700 }}>WORLDVIEW</span>
+              <span style={{ marginLeft: "auto", color: "rgba(0,255,255,0.5)", fontSize: 10, animation: "blink-anim 1.2s step-end infinite" }}>_</span>
             </div>
-            <div style={{ fontSize: "8px", letterSpacing: "0.2em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase" }}>
-              TACTICAL GEOSPATIAL INTEL SYS
-            </div>
+            <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase" }}>TACTICAL GEOSPATIAL INTEL SYS</div>
           </div>
 
-          <div className="cyber-separator mx-4" />
+          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.25),transparent)", margin: "0 16px 10px" }} />
 
-          <div className="px-4 pb-3 flex-shrink-0">
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded p-2" style={{ background: "rgba(0,255,255,0.04)", border: "1px solid rgba(0,255,255,0.1)" }}>
-                <div style={{ fontSize: "8px", letterSpacing: "0.15em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase", marginBottom: "4px" }}>CIVIL</div>
-                <div style={{ color: CIV_COLOR, fontSize: "20px", fontWeight: "700", lineHeight: 1 }}>
-                  {civCount > 0 ? civCount.toLocaleString() : mode === "civil" && loading ? "…" : "—"}
+          <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div style={{ padding: 8, background: "rgba(0,255,255,0.03)", border: "1px solid rgba(0,255,255,0.1)", borderRadius: 2 }}>
+                <div style={{ fontSize: 8, letterSpacing: "0.15em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 3 }}>CIVIL</div>
+                <div style={{ color: CIV_COLOR, fontSize: 20, fontWeight: 700, lineHeight: 1 }}>
+                  {civCount > 0 ? civCount.toLocaleString() : (mode === "civil" && loading ? "…" : "—")}
                 </div>
               </div>
-              <div className="rounded p-2" style={{ background: "rgba(255,107,53,0.04)", border: "1px solid rgba(255,107,53,0.1)" }}>
-                <div style={{ fontSize: "8px", letterSpacing: "0.15em", color: "rgba(255,107,53,0.4)", textTransform: "uppercase", marginBottom: "4px" }}>MILITARY</div>
-                <div style={{ color: MIL_COLOR, fontSize: "20px", fontWeight: "700", lineHeight: 1 }}>
-                  {milCount > 0 ? milCount.toLocaleString() : mode === "military" && loading ? "…" : "—"}
+              <div style={{ padding: 8, background: "rgba(255,107,53,0.03)", border: "1px solid rgba(255,107,53,0.1)", borderRadius: 2 }}>
+                <div style={{ fontSize: 8, letterSpacing: "0.15em", color: "rgba(255,107,53,0.35)", textTransform: "uppercase", marginBottom: 3 }}>MILITARY</div>
+                <div style={{ color: MIL_COLOR, fontSize: 20, fontWeight: 700, lineHeight: 1 }}>
+                  {milCount > 0 ? milCount.toLocaleString() : (mode === "military" && loading ? "…" : "—")}
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="cyber-separator mx-4" />
+          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />
 
-          <div className="px-4 pb-3 flex-shrink-0">
-            <div style={{ fontSize: "8px", letterSpacing: "0.2em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase", marginBottom: "8px" }}>
-              DATA FEED FILTER
-            </div>
-            <div className="flex gap-2">
-              <button
-                className={`mode-btn flex-1 py-2 border rounded ${mode === "civil" ? "active-civil" : "inactive"}`}
-                style={{ fontSize: "9px", letterSpacing: "0.08em" }}
-                onClick={() => setMode("civil")}
-              >
-                PUBLIC AVIATION
-              </button>
-              <button
-                className={`mode-btn flex-1 py-2 border rounded ${mode === "military" ? "active-mil" : "inactive"}`}
-                style={{ fontSize: "9px", letterSpacing: "0.08em" }}
-                onClick={() => setMode("military")}
-              >
-                MILITARY ASSETS
-              </button>
+          <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
+            <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 6 }}>DATA FEED</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              {(["civil", "military"] as FilterMode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  style={{
+                    flex: 1, padding: "7px 4px", fontSize: 9, letterSpacing: "0.06em", textTransform: "uppercase", border: "1px solid", borderRadius: 2, cursor: "pointer", transition: "all 0.2s",
+                    background: mode === m ? (m === "military" ? "rgba(255,107,53,0.12)" : "rgba(0,255,255,0.1)") : "transparent",
+                    borderColor: mode === m ? (m === "military" ? "rgba(255,107,53,0.6)" : "rgba(0,255,255,0.5)") : "rgba(0,255,255,0.15)",
+                    color: mode === m ? (m === "military" ? MIL_COLOR : CIV_COLOR) : "rgba(0,255,255,0.3)",
+                    boxShadow: mode === m ? `0 0 10px ${m === "military" ? "rgba(255,107,53,0.12)" : "rgba(0,255,255,0.12)"}` : "none",
+                  }}
+                >
+                  {m === "civil" ? "PUBLIC" : "MILITARY"}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="cyber-separator mx-4" />
+          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />
+
+          <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
+            <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 6 }}>AREA FILTER</div>
+            <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+              {(["global", "local"] as AreaMode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setAreaMode(m)}
+                  style={{
+                    flex: 1, padding: "6px 4px", fontSize: 9, letterSpacing: "0.06em", textTransform: "uppercase", border: "1px solid", borderRadius: 2, cursor: "pointer", transition: "all 0.2s",
+                    background: areaMode === m ? "rgba(0,255,255,0.08)" : "transparent",
+                    borderColor: areaMode === m ? "rgba(0,255,255,0.45)" : "rgba(0,255,255,0.12)",
+                    color: areaMode === m ? CIV_COLOR : "rgba(0,255,255,0.3)",
+                  }}
+                >
+                  {m === "global" ? "GLOBAL" : "LOCAL AREA"}
+                </button>
+              ))}
+            </div>
+
+            {areaMode === "local" && (
+              <div>
+                <div style={{ fontSize: 8, letterSpacing: "0.12em", color: "rgba(0,255,255,0.3)", marginBottom: 5 }}>RADIUS FROM MAP CENTER</div>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  {RADIUS_OPTIONS.map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => setRadius(r)}
+                      style={{
+                        padding: "4px 6px", fontSize: 9, letterSpacing: "0.05em", border: "1px solid", borderRadius: 2, cursor: "pointer",
+                        background: radius === r ? "rgba(0,255,255,0.1)" : "transparent",
+                        borderColor: radius === r ? "rgba(0,255,255,0.5)" : "rgba(0,255,255,0.1)",
+                        color: radius === r ? CIV_COLOR : "rgba(0,255,255,0.3)",
+                      }}
+                    >
+                      {r >= 1000 ? `${r / 1000}K` : r} NM
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", marginTop: 5, letterSpacing: "0.05em" }}>
+                  PAN MAP TO CHANGE CENTER — REFRESH TO APPLY
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />
 
           {selectedAircraft && (
             <>
-              <div className="px-4 pb-3 flex-shrink-0">
-                <div className="flex items-center justify-between mb-2">
-                  <div style={{ fontSize: "8px", letterSpacing: "0.2em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase" }}>SELECTED TARGET</div>
-                  <button
-                    onClick={() => setSelectedAircraft(null)}
-                    style={{ fontSize: "8px", letterSpacing: "0.1em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase" }}
-                    className="hover:text-white transition-colors"
-                  >
-                    [CLEAR]
-                  </button>
+              <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase" }}>SELECTED TARGET</div>
+                  <button onClick={() => setSelectedAircraft(null)} style={{ fontSize: 8, letterSpacing: "0.1em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", background: "none", border: "none", cursor: "pointer" }}>[CLR]</button>
                 </div>
-
-                <div
-                  className="rounded p-3 relative"
-                  style={{
-                    background: mode === "military" ? "rgba(255,107,53,0.05)" : "rgba(0,255,255,0.05)",
-                    border: `1px solid ${mode === "military" ? "rgba(255,107,53,0.25)" : "rgba(0,255,255,0.25)"}`,
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: "15px",
-                      fontWeight: "700",
-                      letterSpacing: "0.15em",
-                      color: mode === "military" ? MIL_COLOR : CIV_COLOR,
-                      textShadow: `0 0 10px ${mode === "military" ? MIL_COLOR : CIV_COLOR}`,
-                      marginBottom: "8px",
-                      textTransform: "uppercase",
-                    }}
-                  >
+                <div style={{
+                  padding: 10, borderRadius: 2,
+                  background: isMil ? "rgba(255,107,53,0.05)" : "rgba(0,255,255,0.04)",
+                  border: `1px solid ${isMil ? "rgba(255,107,53,0.25)" : "rgba(0,255,255,0.2)"}`,
+                }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "0.15em", color: accentColor, textShadow: `0 0 10px ${accentColor}`, marginBottom: 8, textTransform: "uppercase" }}>
                     {formatCallsign(selectedAircraft)}
                   </div>
-
-                  <StatRow label="ICAO HEX" value={selectedAircraft.hex?.toUpperCase() || "N/A"} valueClass={mode === "military" ? "tag-mil" : "tag-civil"} />
-                  <StatRow label="TYPE / DESC" value={selectedAircraft.t || selectedAircraft.desc || "UNKNOWN"} />
-                  <StatRow label="ALTITUDE" value={formatAlt(selectedAircraft.alt_baro)} valueClass={mode === "military" ? "tag-mil" : "tag-civil"} />
+                  <StatRow label="ICAO HEX" value={selectedAircraft.hex.toUpperCase()} accent />
+                  <StatRow label="TYPE" value={selectedAircraft.t || selectedAircraft.desc || "UNKNOWN"} />
+                  <StatRow label="ALTITUDE" value={formatAlt(selectedAircraft.alt_baro)} accent />
                   <StatRow label="GROUND SPD" value={formatSpeed(selectedAircraft.gs)} />
                   <StatRow label="HEADING" value={selectedAircraft.track !== undefined ? `${Math.round(selectedAircraft.track)}°` : "N/A"} />
-                  <StatRow label="SQUAWK" value={selectedAircraft.squawk || "—"} valueClass={selectedAircraft.squawk === "7700" || selectedAircraft.squawk === "7600" || selectedAircraft.squawk === "7500" ? "tag-mil" : ""} />
-                  {selectedAircraft.r && <StatRow label="REGISTRATION" value={selectedAircraft.r} />}
-                  <StatRow
-                    label="POSITION"
-                    value={selectedAircraft.lat !== undefined && selectedAircraft.lon !== undefined
-                      ? `${selectedAircraft.lat.toFixed(3)}, ${selectedAircraft.lon.toFixed(3)}`
-                      : "N/A"}
-                  />
+                  <StatRow label="SQUAWK" value={selectedAircraft.squawk || "—"} />
+                  {selectedAircraft.r && <StatRow label="REG" value={selectedAircraft.r} />}
+                  <StatRow label="POSITION" value={selectedAircraft.lat !== undefined ? `${selectedAircraft.lat.toFixed(3)}, ${selectedAircraft.lon!.toFixed(3)}` : "N/A"} accent />
                 </div>
               </div>
-
-              <div className="cyber-separator mx-4" />
+              <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 8px" }} />
             </>
           )}
 
-          <div className="px-4 pb-2 flex-shrink-0 flex items-center justify-between">
-            <div style={{ fontSize: "8px", letterSpacing: "0.2em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase" }}>CONTACT LIST</div>
-            <div style={{ fontSize: "8px", letterSpacing: "0.1em", color: "rgba(0,255,255,0.4)" }}>
-              {aircraft.length > 0 ? `${Math.min(displayedAircraft.length, aircraft.length)} / ${aircraft.length}` : "NO SIGNAL"}
+          <div style={{ padding: "0 16px 6px", flexShrink: 0, display: "flex", justifyContent: "space-between" }}>
+            <div style={{ fontSize: 8, letterSpacing: "0.18em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase" }}>CONTACTS</div>
+            <div style={{ fontSize: 8, color: "rgba(0,255,255,0.3)" }}>
+              {aircraft.length > 0 ? `${Math.min(100, aircraft.length)} / ${aircraft.length}` : "NO SIGNAL"}
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 pb-4 flex flex-col gap-1 min-h-0">
+          <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 16px", display: "flex", flexDirection: "column", gap: 3, minHeight: 0 }}>
             {loading && aircraft.length === 0 && (
-              <div className="flex items-center justify-center h-16">
-                <div className="pulse-dot" style={{ color: "rgba(0,255,255,0.5)", fontSize: "9px", letterSpacing: "0.2em" }}>
-                  SCANNING AIRSPACE...
-                </div>
+              <div style={{ textAlign: "center", padding: "20px 0", color: "rgba(0,255,255,0.4)", fontSize: 9, letterSpacing: "0.2em", animation: "pulse-glow 2s ease-in-out infinite" }}>
+                SCANNING AIRSPACE...
               </div>
             )}
-
             {error && (
-              <div className="text-center py-4" style={{ color: MIL_COLOR, fontSize: "9px", letterSpacing: "0.15em" }}>
-                {error}
-              </div>
+              <div style={{ textAlign: "center", padding: "12px 0", color: MIL_COLOR, fontSize: 9, letterSpacing: "0.15em" }}>{error}</div>
             )}
-
             {displayedAircraft.map((a) => {
               const isSelected = selectedAircraft?.hex === a.hex;
-              const isMil = mode === "military";
               return (
                 <div
                   key={a.hex}
-                  className={`aircraft-list-item ${isSelected ? (isMil ? "selected-mil" : "selected") : ""}`}
                   onClick={() => handleSelectAircraft(a)}
+                  style={{
+                    padding: "7px 9px", borderRadius: 2, cursor: "pointer", transition: "all 0.15s",
+                    background: isSelected ? (isMil ? "rgba(255,107,53,0.08)" : "rgba(0,255,255,0.07)") : "rgba(0,255,255,0.015)",
+                    border: `1px solid ${isSelected ? (isMil ? "rgba(255,107,53,0.4)" : "rgba(0,255,255,0.4)") : "rgba(0,255,255,0.07)"}`,
+                  }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <AircraftSVG isMil={isMil} size={10} />
-                      <span
-                        style={{
-                          fontSize: "11px",
-                          fontWeight: "600",
-                          letterSpacing: "0.08em",
-                          color: isMil ? MIL_COLOR : CIV_COLOR,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                      <AircraftSVG isMil={isMil} size={9} />
+                      <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.07em", color: accentColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {formatCallsign(a)}
                       </span>
                     </div>
                     {a.alt_baro !== undefined && (
-                      <span style={{ fontSize: "8px", letterSpacing: "0.05em", color: "rgba(0,255,255,0.4)", flexShrink: 0 }}>
-                        {formatAlt(a.alt_baro)}
-                      </span>
+                      <span style={{ fontSize: 8, color: "rgba(0,255,255,0.35)", flexShrink: 0 }}>{formatAlt(a.alt_baro)}</span>
                     )}
                   </div>
-                  {a.t && (
-                    <div style={{ fontSize: "8px", letterSpacing: "0.05em", color: "rgba(0,255,255,0.3)", marginTop: "2px" }}>{a.t}</div>
-                  )}
+                  {a.t && <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", marginTop: 2 }}>{a.t}</div>}
                 </div>
               );
             })}
           </div>
 
-          <div className="cyber-separator mx-4" />
-          <div className="px-4 py-2 flex-shrink-0 flex items-center justify-between">
-            <div style={{ fontSize: "8px", letterSpacing: "0.1em", color: "rgba(0,255,255,0.4)" }}>
+          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px" }} />
+          <div style={{ padding: "6px 16px", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ fontSize: 8, color: "rgba(0,255,255,0.3)", letterSpacing: "0.08em" }}>
               {lastUpdate ? `UPD ${lastUpdate.toLocaleTimeString()}` : "INIT"}
             </div>
-            <div className="flex items-center gap-1">
-              {loading && (
-                <div className="pulse-dot" style={{ width: "5px", height: "5px", borderRadius: "50%", background: "rgba(0,255,255,0.8)", boxShadow: "0 0 4px rgba(0,255,255,0.8)", display: "inline-block" }} />
-              )}
-              <div style={{ fontSize: "8px", letterSpacing: "0.12em", color: "rgba(0,255,255,0.4)" }}>ADS-B LIVE</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              {loading && <div style={{ width: 5, height: 5, borderRadius: "50%", background: "rgba(0,255,255,0.8)", boxShadow: "0 0 4px rgba(0,255,255,0.8)", animation: "pulse-glow 2s ease-in-out infinite" }} />}
+              <div style={{ fontSize: 8, color: "rgba(0,255,255,0.3)", letterSpacing: "0.1em" }}>ADS-B LIVE</div>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="absolute top-4 right-4 z-10 flex flex-col gap-2" style={{ width: "170px" }}>
-        <div className="glass-panel rounded p-3">
-          <div style={{ fontSize: "8px", letterSpacing: "0.2em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase", marginBottom: "8px" }}>MAP LEGEND</div>
-          <div className="flex items-center gap-2 mb-2">
-            <AircraftSVG isMil={false} size={10} />
-            <span style={{ fontSize: "8px", letterSpacing: "0.1em", color: CIV_COLOR }}>PUBLIC AVIATION</span>
+      <div style={{ position: "absolute", top: 14, right: 14, zIndex: 10, display: "flex", flexDirection: "column", gap: 8, width: 165 }}>
+        <div style={{ padding: 10, background: "rgba(2,4,8,0.88)", backdropFilter: "blur(20px)", border: "1px solid rgba(0,255,255,0.14)", borderRadius: 2 }}>
+          <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 7 }}>MAP LEGEND</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 5 }}>
+            <AircraftSVG isMil={false} size={9} />
+            <span style={{ fontSize: 8, letterSpacing: "0.1em", color: CIV_COLOR }}>PUBLIC AVIATION</span>
           </div>
-          <div className="flex items-center gap-2">
-            <AircraftSVG isMil={true} size={10} />
-            <span style={{ fontSize: "8px", letterSpacing: "0.1em", color: MIL_COLOR }}>MILITARY ASSET</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <AircraftSVG isMil={true} size={9} />
+            <span style={{ fontSize: 8, letterSpacing: "0.1em", color: MIL_COLOR }}>MILITARY ASSET</span>
           </div>
         </div>
 
-        <div className="glass-panel rounded p-3">
-          <div style={{ fontSize: "8px", letterSpacing: "0.2em", color: "rgba(0,255,255,0.4)", textTransform: "uppercase", marginBottom: "4px" }}>FEED SOURCE</div>
-          <div style={{ fontSize: "9px", letterSpacing: "0.1em", color: "rgba(0,255,255,0.7)" }}>ADSB.LOL</div>
-          <div style={{ height: "2px", background: "rgba(0,255,255,0.1)", borderRadius: "1px", overflow: "hidden", marginTop: "8px" }}>
-            <div
-              style={{
-                height: "100%",
-                background: "linear-gradient(90deg, rgba(0,255,255,0.6), rgba(0,255,255,1))",
-                borderRadius: "1px",
-                transition: "width 0.8s ease",
-                width: loading ? "30%" : "100%",
-              }}
-            />
+        <div style={{ padding: 10, background: "rgba(2,4,8,0.88)", backdropFilter: "blur(20px)", border: "1px solid rgba(0,255,255,0.14)", borderRadius: 2 }}>
+          <div style={{ fontSize: 8, letterSpacing: "0.18em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 3 }}>FEED SOURCE</div>
+          <div style={{ fontSize: 9, color: "rgba(0,255,255,0.65)", letterSpacing: "0.08em" }}>ADSB.LOL</div>
+          <div style={{ height: 2, background: "rgba(0,255,255,0.1)", borderRadius: 1, margin: "7px 0 4px", overflow: "hidden" }}>
+            <div style={{ height: "100%", background: "linear-gradient(90deg,rgba(0,255,255,0.6),rgba(0,255,255,1))", borderRadius: 1, width: loading ? "30%" : "100%", transition: "width 0.8s ease" }} />
           </div>
-          <div style={{ fontSize: "8px", color: "rgba(0,255,255,0.3)", marginTop: "4px", letterSpacing: "0.05em" }}>
-            REFRESH: 10s
-          </div>
+          <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", letterSpacing: "0.05em" }}>REFRESH 10s</div>
         </div>
       </div>
+
+      <style>{`
+        @keyframes scan { 0% { top:0; opacity:1; } 100% { top:100%; opacity:0.15; } }
+        @keyframes pulse-glow { 0%,100% { opacity:1; } 50% { opacity:0.35; } }
+        @keyframes blink-anim { 0%,100% { opacity:1; } 50% { opacity:0; } }
+        ::-webkit-scrollbar { width: 3px; }
+        ::-webkit-scrollbar-track { background: rgba(0,255,255,0.03); }
+        ::-webkit-scrollbar-thumb { background: rgba(0,255,255,0.2); border-radius: 2px; }
+        .maplibregl-ctrl-attrib { background: rgba(0,0,0,0.7) !important; color: rgba(0,255,255,0.4) !important; font-size: 9px !important; }
+        .maplibregl-ctrl-attrib a { color: rgba(0,255,255,0.4) !important; }
+        .maplibregl-ctrl-group { background: rgba(2,4,8,0.9) !important; border: 1px solid rgba(0,255,255,0.18) !important; border-radius: 2px !important; }
+        .maplibregl-ctrl-group button { color: rgba(0,255,255,0.6) !important; }
+        .maplibregl-ctrl-group button:hover { background: rgba(0,255,255,0.08) !important; }
+      `}</style>
     </div>
   );
 }
