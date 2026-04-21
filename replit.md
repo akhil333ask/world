@@ -20,9 +20,11 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 
 ### WORLDVIEW (`artifacts/worldview`)
 - Real-time tactical geospatial intelligence interface
-- Map engine: MapLibre GL JS with CARTO Dark Matter basemap
-- Flight data: ADS-B via adsb.lol (military + public aviation)
-- Features: live aircraft markers, heading rotation, click-to-inspect panel, 10s auto-refresh
+- Map engine: MapLibre GL JS v5 with CARTO Dark Matter raster tiles
+- 2D mode: flat Mercator projection; 3D mode: native globe projection via `map.setProjection({ type: 'globe' })`
+- 3D globe: CSS starfield canvas behind MapLibre, `setSky({ atmosphere-blend: 1 })` for atmospheric halo, radial CSS glow overlay
+- Flight data: ADS-B via adsb.lol (military + public aviation), 3s refresh interval
+- Aircraft markers: SDF icon-image with heading rotation — same markers work in both 2D and 3D
 - CORS-safe: adsb.lol is proxied via Express API routes (`/api/proxy/adsb/mil`, `/api/proxy/adsb/global`)
 - Note: MapLibre requires WebGL — works in deployed/real browsers; Replit preview sandbox lacks GPU acceleration
 

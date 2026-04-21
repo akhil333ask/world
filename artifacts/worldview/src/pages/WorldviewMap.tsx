@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
-import GlobeView from "@/components/GlobeView";
 
 interface Aircraft {
   hex: string;
@@ -108,6 +107,55 @@ function Divider() {
   return <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />;
 }
 
+function StarField({ visible }: { visible: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const w = (canvas.width = window.innerWidth);
+    const h = (canvas.height = window.innerHeight);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#000005";
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 800; i++) {
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      const r = Math.random() * 1.2;
+      const a = 0.25 + Math.random() * 0.75;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fill();
+    }
+    for (let i = 0; i < 60; i++) {
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(180,220,255,${0.4 + Math.random() * 0.5})`;
+      ctx.fill();
+    }
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        opacity: visible ? 1 : 0,
+        transition: "opacity 0.7s ease",
+        pointerEvents: "none",
+        zIndex: 0,
+        background: "#000005",
+      }}
+    />
+  );
+}
+
 export default function WorldviewMap() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -127,7 +175,6 @@ export default function WorldviewMap() {
   const [milCount, setMilCount] = useState(0);
   const [webglError, setWebglError] = useState(false);
   const [mapLoadedState, setMapLoadedState] = useState(false);
-  const [viewDims, setViewDims] = useState({ width: window.innerWidth, height: window.innerHeight });
 
   const selectedRef = useRef<Aircraft | null>(null);
   selectedRef.current = selectedAircraft;
@@ -135,12 +182,6 @@ export default function WorldviewMap() {
   aircraftRef.current = aircraft;
   const modeRef = useRef<FilterMode>("civil");
   modeRef.current = mode;
-
-  useEffect(() => {
-    const onResize = () => setViewDims({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
 
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -339,6 +380,22 @@ export default function WorldviewMap() {
   }, [webglError]);
 
   useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedState) return;
+
+    if (viewMode === "3d") {
+      map.setProjection({ type: "globe" });
+      map.setSky({ "atmosphere-blend": 1 });
+      if (map.getZoom() > 5) {
+        map.flyTo({ zoom: 2.5, duration: 900 });
+      }
+    } else {
+      map.setProjection({ type: "mercator" });
+      map.setSky({ "atmosphere-blend": 0 });
+    }
+  }, [viewMode, mapLoadedState]);
+
+  useEffect(() => {
     fetchData(mode, areaMode, radius);
   }, [mode, areaMode, radius, fetchData]);
 
@@ -356,8 +413,12 @@ export default function WorldviewMap() {
 
   const handleSelectAircraft = useCallback((a: Aircraft) => {
     setSelectedAircraft(a);
-    if (mapRef.current && a.lat !== undefined && a.lon !== undefined && viewMode === "2d") {
-      mapRef.current.flyTo({ center: [a.lon, a.lat], zoom: Math.max(mapRef.current.getZoom(), 5), duration: 700 });
+    if (mapRef.current && a.lat !== undefined && a.lon !== undefined) {
+      const currentZoom = mapRef.current.getZoom();
+      const targetZoom = viewMode === "3d"
+        ? Math.max(currentZoom, 3.5)
+        : Math.max(currentZoom, 5);
+      mapRef.current.flyTo({ center: [a.lon, a.lat], zoom: targetZoom, duration: 700 });
     }
   }, [viewMode]);
 
@@ -368,28 +429,41 @@ export default function WorldviewMap() {
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden", background: "#020408", fontFamily: "'Share Tech Mono','Courier New',monospace", userSelect: "none" }}>
 
-      {/* 2D MAP — kept mounted but hidden when in 3D mode to preserve state */}
-      <div
-        ref={mapContainer}
-        style={{ position: "absolute", inset: 0, display: viewMode === "2d" ? "block" : "none" }}
-      />
+      {/* STARFIELD — shown in 3D mode behind the MapLibre canvas */}
+      <StarField visible={viewMode === "3d"} />
 
-      {/* 3D GLOBE */}
+      {/* GLOBE ATMOSPHERIC GLOW — subtle colored halo in 3D mode */}
       {viewMode === "3d" && (
-        <GlobeView
-          aircraft={aircraft}
-          isMilitary={isMil}
-          selectedAircraft={selectedAircraft}
-          onSelectAircraft={handleSelectAircraft}
-          width={viewDims.width}
-          height={viewDims.height}
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            pointerEvents: "none",
+            zIndex: 1,
+            background: isMil
+              ? "radial-gradient(ellipse 55% 55% at 50% 50%, transparent 38%, rgba(255,80,20,0.08) 60%, transparent 78%)"
+              : "radial-gradient(ellipse 55% 55% at 50% 50%, transparent 38%, rgba(0,180,255,0.09) 60%, transparent 78%)",
+            transition: "background 0.5s",
+          }}
         />
       )}
 
-      {webglError && viewMode === "2d" && <WebGLFallback />}
+      {/* MAP CANVAS — always mounted; projection switches between mercator and globe */}
+      <div
+        ref={mapContainer}
+        style={{ position: "absolute", inset: 0, zIndex: 2 }}
+      />
 
-      {!(webglError && viewMode === "2d") && (
-        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", backgroundImage: "linear-gradient(rgba(0,255,255,0.012) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,255,0.012) 1px,transparent 1px)", backgroundSize: "60px 60px", zIndex: 1 }} />
+      {webglError && <WebGLFallback />}
+
+      {/* SCAN-LINE GRID — only in 2D mode */}
+      {viewMode === "2d" && !webglError && (
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", backgroundImage: "linear-gradient(rgba(0,255,255,0.012) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,255,0.012) 1px,transparent 1px)", backgroundSize: "60px 60px", zIndex: 3 }} />
+      )}
+
+      {/* VIGNETTE — only in 3D mode */}
+      {viewMode === "3d" && (
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(ellipse at center, transparent 50%, rgba(0,0,5,0.65) 100%)", zIndex: 3 }} />
       )}
 
       {/* LEFT PANEL */}
@@ -530,7 +604,7 @@ export default function WorldviewMap() {
             {areaMode === "local" && (
               <div>
                 <div style={{ fontSize: 8, letterSpacing: "0.12em", color: "rgba(0,255,255,0.3)", marginBottom: 5 }}>
-                  {viewMode === "2d" ? "RADIUS FROM MAP CENTER" : "RADIUS (SWITCH TO 2D TO PAN)"}
+                  {viewMode === "2d" ? "RADIUS FROM MAP CENTER" : "RADIUS FROM GLOBE CENTER"}
                 </div>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                   {RADIUS_OPTIONS.map((r) => (
@@ -661,7 +735,7 @@ export default function WorldviewMap() {
             <div style={{ height: 2, background: "rgba(0,255,255,0.1)", borderRadius: 1, margin: "7px 0 4px", overflow: "hidden" }}>
               <div style={{ height: "100%", background: "linear-gradient(90deg,rgba(0,255,255,0.6),rgba(0,255,255,1))", borderRadius: 1, width: loading ? "30%" : "100%", transition: "width 0.8s ease" }} />
             </div>
-            <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", letterSpacing: "0.05em" }}>REFRESH 10s</div>
+            <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", letterSpacing: "0.05em" }}>REFRESH 3s</div>
           </div>
         </div>
       )}
