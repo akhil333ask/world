@@ -127,6 +127,7 @@ export default function WorldviewMap() {
   const [milCount, setMilCount] = useState(0);
   const [webglError, setWebglError] = useState(false);
   const [mapLoadedState, setMapLoadedState] = useState(false);
+  const [viewDims, setViewDims] = useState({ width: window.innerWidth, height: window.innerHeight });
 
   const selectedRef = useRef<Aircraft | null>(null);
   selectedRef.current = selectedAircraft;
@@ -134,6 +135,12 @@ export default function WorldviewMap() {
   aircraftRef.current = aircraft;
   const modeRef = useRef<FilterMode>("civil");
   modeRef.current = mode;
+
+  useEffect(() => {
+    const onResize = () => setViewDims({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -336,7 +343,7 @@ export default function WorldviewMap() {
   }, [mode, areaMode, radius, fetchData]);
 
   useEffect(() => {
-    const interval = setInterval(() => fetchData(mode, areaMode, radius), 10000);
+    const interval = setInterval(() => fetchData(mode, areaMode, radius), 3000);
     return () => clearInterval(interval);
   }, [mode, areaMode, radius, fetchData]);
 
@@ -374,6 +381,8 @@ export default function WorldviewMap() {
           isMilitary={isMil}
           selectedAircraft={selectedAircraft}
           onSelectAircraft={handleSelectAircraft}
+          width={viewDims.width}
+          height={viewDims.height}
         />
       )}
 
