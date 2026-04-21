@@ -18,6 +18,7 @@ interface Aircraft {
 }
 
 interface AircraftWithMeta extends Aircraft {
+  lng: number;
   _selected: boolean;
   _isMil: boolean;
 }
@@ -32,9 +33,6 @@ interface GlobeViewProps {
 }
 
 interface FullGlobeProps extends GlobeProps {
-  customLayerLat?: string | ((d: object) => number);
-  customLayerLng?: string | ((d: object) => number);
-  customLayerAltitude?: string | number | ((d: object) => number);
   ref?: MutableRefObject<GlobeMethods | undefined>;
 }
 
@@ -132,6 +130,7 @@ export default function GlobeView({
         .filter((a) => a.lat !== undefined && a.lon !== undefined)
         .map((a) => ({
           ...a,
+          lng: a.lon!,
           _selected: a.hex === selectedAircraft?.hex,
           _isMil: isMilitary,
         })),
@@ -163,6 +162,13 @@ export default function GlobeView({
   const customThreeObjectUpdate = useCallback(
     (obj: THREE.Object3D, d: object) => {
       const ac = d as AircraftWithMeta;
+
+      if (globeRef.current && ac.lat !== undefined && ac.lon !== undefined) {
+        const alt = getAltFrac(ac.alt_baro);
+        const { x, y, z } = globeRef.current.getCoords(ac.lat, ac.lon!, alt);
+        obj.position.set(x, y, z);
+      }
+
       const sprite = obj as THREE.Sprite;
       sprite.material.rotation = -((ac.track ?? 0) * Math.PI) / 180;
       const s = ac._selected ? 2.2 : 1.4;
@@ -200,11 +206,6 @@ export default function GlobeView({
     [aircraft, onSelectAircraft]
   );
 
-  const customLayerAltitude = useCallback(
-    (d: object) => getAltFrac((d as AircraftWithMeta).alt_baro),
-    []
-  );
-
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: "#000005" }}>
       <GlobeExt
@@ -217,9 +218,6 @@ export default function GlobeView({
         atmosphereColor={isMilitary ? "#ff6b35" : "#00ccff"}
         atmosphereAltitude={0.22}
         customLayerData={globeData}
-        customLayerLat="lat"
-        customLayerLng="lon"
-        customLayerAltitude={customLayerAltitude}
         customThreeObject={customThreeObject}
         customThreeObjectUpdate={customThreeObjectUpdate}
         customLayerLabel={customLayerLabel}
