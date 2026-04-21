@@ -75,6 +75,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "maplibre-gl": "^5.23.0"
+    "maplibre-gl": "^5.23.0",
+    "react-globe.gl": "^2.37.1"
   }
 }

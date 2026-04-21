@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
+import GlobeView from "@/components/GlobeView";
 
 interface Aircraft {
   hex: string;
@@ -17,6 +18,7 @@ interface Aircraft {
 
 type FilterMode = "civil" | "military";
 type AreaMode = "global" | "local";
+type ViewMode = "2d" | "3d";
 
 const MIL_COLOR = "#ff6b35";
 const CIV_COLOR = "#00ffff";
@@ -45,10 +47,8 @@ function createAircraftSdfImage(size = 32): { width: number; height: number; dat
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   const cx = size / 2;
-
   ctx.clearRect(0, 0, size, size);
   ctx.fillStyle = "white";
-
   ctx.beginPath();
   ctx.moveTo(cx, 1);
   ctx.lineTo(cx + size * 0.26, size - 3);
@@ -56,13 +56,11 @@ function createAircraftSdfImage(size = 32): { width: number; height: number; dat
   ctx.lineTo(cx - size * 0.26, size - 3);
   ctx.closePath();
   ctx.fill();
-
   ctx.globalAlpha = 0.75;
   ctx.fillRect(size * 0.08, size * 0.38, size * 0.84, size * 0.13);
   ctx.globalAlpha = 0.5;
   ctx.fillRect(size * 0.2, size * 0.62, size * 0.6, size * 0.1);
   ctx.globalAlpha = 1;
-
   const imageData = ctx.getImageData(0, 0, size, size);
   return { width: size, height: size, data: new Uint8Array(imageData.data.buffer) };
 }
@@ -106,12 +104,17 @@ function WebGLFallback() {
   );
 }
 
+function Divider() {
+  return <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />;
+}
+
 export default function WorldviewMap() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const mapLoaded = useRef(false);
   const pendingUpdate = useRef<GeoJSON.FeatureCollection | null>(null);
 
+  const [viewMode, setViewMode] = useState<ViewMode>("2d");
   const [mode, setMode] = useState<FilterMode>("civil");
   const [areaMode, setAreaMode] = useState<AreaMode>("global");
   const [radius, setRadius] = useState(500);
@@ -251,7 +254,6 @@ export default function WorldviewMap() {
         minZoom: 1,
         maxZoom: 16,
         attributionControl: false,
-        failIfMajorPerformanceCaveat: false,
       });
 
       map.on("error", (e) => {
@@ -347,10 +349,10 @@ export default function WorldviewMap() {
 
   const handleSelectAircraft = useCallback((a: Aircraft) => {
     setSelectedAircraft(a);
-    if (mapRef.current && a.lat !== undefined && a.lon !== undefined) {
+    if (mapRef.current && a.lat !== undefined && a.lon !== undefined && viewMode === "2d") {
       mapRef.current.flyTo({ center: [a.lon, a.lat], zoom: Math.max(mapRef.current.getZoom(), 5), duration: 700 });
     }
-  }, []);
+  }, [viewMode]);
 
   const displayedAircraft = aircraft.slice(0, 100);
   const isMil = mode === "military";
@@ -358,14 +360,30 @@ export default function WorldviewMap() {
 
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden", background: "#020408", fontFamily: "'Share Tech Mono','Courier New',monospace", userSelect: "none" }}>
-      <div ref={mapContainer} style={{ position: "absolute", inset: 0 }} />
 
-      {webglError && <WebGLFallback />}
+      {/* 2D MAP — kept mounted but hidden when in 3D mode to preserve state */}
+      <div
+        ref={mapContainer}
+        style={{ position: "absolute", inset: 0, display: viewMode === "2d" ? "block" : "none" }}
+      />
 
-      {!webglError && (
+      {/* 3D GLOBE */}
+      {viewMode === "3d" && (
+        <GlobeView
+          aircraft={aircraft}
+          isMilitary={isMil}
+          selectedAircraft={selectedAircraft}
+          onSelectAircraft={handleSelectAircraft}
+        />
+      )}
+
+      {webglError && viewMode === "2d" && <WebGLFallback />}
+
+      {!(webglError && viewMode === "2d") && (
         <div style={{ position: "absolute", inset: 0, pointerEvents: "none", backgroundImage: "linear-gradient(rgba(0,255,255,0.012) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,255,0.012) 1px,transparent 1px)", backgroundSize: "60px 60px", zIndex: 1 }} />
       )}
 
+      {/* LEFT PANEL */}
       <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 300, zIndex: 10, display: "flex", flexDirection: "column" }}>
         <div style={{
           height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", position: "relative",
@@ -375,6 +393,7 @@ export default function WorldviewMap() {
         }}>
           <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.6),transparent)", animation: "scan 4s linear infinite", zIndex: 2 }} />
 
+          {/* HEADER */}
           <div style={{ padding: "14px 16px 10px", flexShrink: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
               <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#00ffff", boxShadow: "0 0 6px rgba(0,255,255,0.8)", animation: "pulse-glow 2s ease-in-out infinite" }} />
@@ -384,8 +403,9 @@ export default function WorldviewMap() {
             <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase" }}>TACTICAL GEOSPATIAL INTEL SYS</div>
           </div>
 
-          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.25),transparent)", margin: "0 16px 10px" }} />
+          <Divider />
 
+          {/* COUNTERS */}
           <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <div style={{ padding: 8, background: "rgba(0,255,255,0.03)", border: "1px solid rgba(0,255,255,0.1)", borderRadius: 2 }}>
@@ -403,8 +423,56 @@ export default function WorldviewMap() {
             </div>
           </div>
 
-          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />
+          <Divider />
 
+          {/* PROJECTION SYSTEM */}
+          <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
+            <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 6 }}>PROJECTION SYSTEM</div>
+            <div style={{
+              display: "flex", gap: 0, border: "1px solid rgba(0,255,255,0.2)", borderRadius: 3, overflow: "hidden",
+              boxShadow: viewMode === "3d" ? "0 0 18px rgba(0,200,255,0.12)" : "none",
+              transition: "box-shadow 0.4s",
+            }}>
+              {([
+                { id: "2d" as ViewMode, label: "2D TACTICAL", icon: "⊞" },
+                { id: "3d" as ViewMode, label: "3D ORBITAL", icon: "◉" },
+              ] as { id: ViewMode; label: string; icon: string }[]).map((v, i) => (
+                <button
+                  key={v.id}
+                  onClick={() => setViewMode(v.id)}
+                  style={{
+                    flex: 1, padding: "9px 4px", fontSize: 9, letterSpacing: "0.08em",
+                    textTransform: "uppercase", border: "none", cursor: "pointer", transition: "all 0.25s",
+                    borderLeft: i > 0 ? "1px solid rgba(0,255,255,0.2)" : "none",
+                    background: viewMode === v.id
+                      ? "linear-gradient(135deg, rgba(0,220,255,0.18), rgba(0,100,180,0.14))"
+                      : "rgba(0,255,255,0.02)",
+                    color: viewMode === v.id ? "#00e5ff" : "rgba(0,255,255,0.28)",
+                    fontFamily: "'Share Tech Mono','Courier New',monospace",
+                    textShadow: viewMode === v.id ? "0 0 8px rgba(0,220,255,0.7)" : "none",
+                    display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
+                  }}
+                >
+                  <span style={{ fontSize: 11 }}>{v.icon}</span>
+                  {v.label}
+                </button>
+              ))}
+            </div>
+            {viewMode === "3d" && (
+              <div style={{
+                marginTop: 6, padding: "5px 8px", fontSize: 8, letterSpacing: "0.1em",
+                color: "rgba(0,200,255,0.45)", background: "rgba(0,200,255,0.04)",
+                border: "1px solid rgba(0,200,255,0.12)", borderRadius: 2,
+                lineHeight: 1.6,
+              }}>
+                ORBITAL VIEW ACTIVE · LIVE DATA MAINTAINED
+              </div>
+            )}
+          </div>
+
+          <Divider />
+
+          {/* DATA FEED */}
           <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
             <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 6 }}>DATA FEED</div>
             <div style={{ display: "flex", gap: 6 }}>
@@ -418,6 +486,7 @@ export default function WorldviewMap() {
                     borderColor: mode === m ? (m === "military" ? "rgba(255,107,53,0.6)" : "rgba(0,255,255,0.5)") : "rgba(0,255,255,0.15)",
                     color: mode === m ? (m === "military" ? MIL_COLOR : CIV_COLOR) : "rgba(0,255,255,0.3)",
                     boxShadow: mode === m ? `0 0 10px ${m === "military" ? "rgba(255,107,53,0.12)" : "rgba(0,255,255,0.12)"}` : "none",
+                    fontFamily: "'Share Tech Mono','Courier New',monospace",
                   }}
                 >
                   {m === "civil" ? "PUBLIC" : "MILITARY"}
@@ -426,8 +495,9 @@ export default function WorldviewMap() {
             </div>
           </div>
 
-          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />
+          <Divider />
 
+          {/* AREA FILTER */}
           <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
             <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 6 }}>AREA FILTER</div>
             <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
@@ -440,6 +510,7 @@ export default function WorldviewMap() {
                     background: areaMode === m ? "rgba(0,255,255,0.08)" : "transparent",
                     borderColor: areaMode === m ? "rgba(0,255,255,0.45)" : "rgba(0,255,255,0.12)",
                     color: areaMode === m ? CIV_COLOR : "rgba(0,255,255,0.3)",
+                    fontFamily: "'Share Tech Mono','Courier New',monospace",
                   }}
                 >
                   {m === "global" ? "GLOBAL" : "LOCAL AREA"}
@@ -449,7 +520,9 @@ export default function WorldviewMap() {
 
             {areaMode === "local" && (
               <div>
-                <div style={{ fontSize: 8, letterSpacing: "0.12em", color: "rgba(0,255,255,0.3)", marginBottom: 5 }}>RADIUS FROM MAP CENTER</div>
+                <div style={{ fontSize: 8, letterSpacing: "0.12em", color: "rgba(0,255,255,0.3)", marginBottom: 5 }}>
+                  {viewMode === "2d" ? "RADIUS FROM MAP CENTER" : "RADIUS (SWITCH TO 2D TO PAN)"}
+                </div>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                   {RADIUS_OPTIONS.map((r) => (
                     <button
@@ -460,27 +533,26 @@ export default function WorldviewMap() {
                         background: radius === r ? "rgba(0,255,255,0.1)" : "transparent",
                         borderColor: radius === r ? "rgba(0,255,255,0.5)" : "rgba(0,255,255,0.1)",
                         color: radius === r ? CIV_COLOR : "rgba(0,255,255,0.3)",
+                        fontFamily: "'Share Tech Mono','Courier New',monospace",
                       }}
                     >
                       {r >= 1000 ? `${r / 1000}K` : r} NM
                     </button>
                   ))}
                 </div>
-                <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", marginTop: 5, letterSpacing: "0.05em" }}>
-                  PAN MAP TO CHANGE CENTER — REFRESH TO APPLY
-                </div>
               </div>
             )}
           </div>
 
-          <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 10px" }} />
+          <Divider />
 
+          {/* SELECTED TARGET */}
           {selectedAircraft && (
             <>
               <div style={{ padding: "0 16px 10px", flexShrink: 0 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                   <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase" }}>SELECTED TARGET</div>
-                  <button onClick={() => setSelectedAircraft(null)} style={{ fontSize: 8, letterSpacing: "0.1em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", background: "none", border: "none", cursor: "pointer" }}>[CLR]</button>
+                  <button onClick={() => setSelectedAircraft(null)} style={{ fontSize: 8, letterSpacing: "0.1em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", background: "none", border: "none", cursor: "pointer", fontFamily: "'Share Tech Mono','Courier New',monospace" }}>[CLR]</button>
                 </div>
                 <div style={{
                   padding: 10, borderRadius: 2,
@@ -500,26 +572,23 @@ export default function WorldviewMap() {
                   <StatRow label="POSITION" value={selectedAircraft.lat !== undefined ? `${selectedAircraft.lat.toFixed(3)}, ${selectedAircraft.lon!.toFixed(3)}` : "N/A"} accent />
                 </div>
               </div>
-              <div style={{ height: 1, background: "linear-gradient(90deg,transparent,rgba(0,255,255,0.2),transparent)", margin: "0 16px 8px" }} />
+              <Divider />
             </>
           )}
 
+          {/* CONTACTS LIST */}
           <div style={{ padding: "0 16px 6px", flexShrink: 0, display: "flex", justifyContent: "space-between" }}>
             <div style={{ fontSize: 8, letterSpacing: "0.18em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase" }}>CONTACTS</div>
-            <div style={{ fontSize: 8, color: "rgba(0,255,255,0.3)" }}>
-              {aircraft.length > 0 ? `${Math.min(100, aircraft.length)} / ${aircraft.length}` : "NO SIGNAL"}
-            </div>
+            <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)" }}>{displayedAircraft.length} / {aircraft.length}</div>
           </div>
 
-          <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 16px", display: "flex", flexDirection: "column", gap: 3, minHeight: 0 }}>
-            {loading && aircraft.length === 0 && (
-              <div style={{ textAlign: "center", padding: "20px 0", color: "rgba(0,255,255,0.4)", fontSize: 9, letterSpacing: "0.2em", animation: "pulse-glow 2s ease-in-out infinite" }}>
-                SCANNING AIRSPACE...
-              </div>
-            )}
-            {error && (
-              <div style={{ textAlign: "center", padding: "12px 0", color: MIL_COLOR, fontSize: 9, letterSpacing: "0.15em" }}>{error}</div>
-            )}
+          {error && (
+            <div style={{ margin: "0 16px 8px", padding: "5px 8px", background: "rgba(255,50,50,0.07)", border: "1px solid rgba(255,50,50,0.2)", borderRadius: 2, fontSize: 9, color: "rgba(255,100,100,0.7)", letterSpacing: "0.1em" }}>
+              ⚠ {error}
+            </div>
+          )}
+
+          <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 8px", display: "flex", flexDirection: "column", gap: 3 }}>
             {displayedAircraft.map((a) => {
               const isSelected = selectedAircraft?.hex === a.hex;
               return (
@@ -562,28 +631,31 @@ export default function WorldviewMap() {
         </div>
       </div>
 
-      <div style={{ position: "absolute", top: 14, right: 14, zIndex: 10, display: "flex", flexDirection: "column", gap: 8, width: 165 }}>
-        <div style={{ padding: 10, background: "rgba(2,4,8,0.88)", backdropFilter: "blur(20px)", border: "1px solid rgba(0,255,255,0.14)", borderRadius: 2 }}>
-          <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 7 }}>MAP LEGEND</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 5 }}>
-            <AircraftSVG isMil={false} size={9} />
-            <span style={{ fontSize: 8, letterSpacing: "0.1em", color: CIV_COLOR }}>PUBLIC AVIATION</span>
+      {/* TOP-RIGHT LEGEND / FEED INFO — only in 2D */}
+      {viewMode === "2d" && (
+        <div style={{ position: "absolute", top: 14, right: 14, zIndex: 10, display: "flex", flexDirection: "column", gap: 8, width: 165 }}>
+          <div style={{ padding: 10, background: "rgba(2,4,8,0.88)", backdropFilter: "blur(20px)", border: "1px solid rgba(0,255,255,0.14)", borderRadius: 2 }}>
+            <div style={{ fontSize: 8, letterSpacing: "0.2em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 7 }}>MAP LEGEND</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 5 }}>
+              <AircraftSVG isMil={false} size={9} />
+              <span style={{ fontSize: 8, letterSpacing: "0.1em", color: CIV_COLOR }}>PUBLIC AVIATION</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <AircraftSVG isMil={true} size={9} />
+              <span style={{ fontSize: 8, letterSpacing: "0.1em", color: MIL_COLOR }}>MILITARY ASSET</span>
+            </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <AircraftSVG isMil={true} size={9} />
-            <span style={{ fontSize: 8, letterSpacing: "0.1em", color: MIL_COLOR }}>MILITARY ASSET</span>
-          </div>
-        </div>
 
-        <div style={{ padding: 10, background: "rgba(2,4,8,0.88)", backdropFilter: "blur(20px)", border: "1px solid rgba(0,255,255,0.14)", borderRadius: 2 }}>
-          <div style={{ fontSize: 8, letterSpacing: "0.18em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 3 }}>FEED SOURCE</div>
-          <div style={{ fontSize: 9, color: "rgba(0,255,255,0.65)", letterSpacing: "0.08em" }}>ADSB.LOL</div>
-          <div style={{ height: 2, background: "rgba(0,255,255,0.1)", borderRadius: 1, margin: "7px 0 4px", overflow: "hidden" }}>
-            <div style={{ height: "100%", background: "linear-gradient(90deg,rgba(0,255,255,0.6),rgba(0,255,255,1))", borderRadius: 1, width: loading ? "30%" : "100%", transition: "width 0.8s ease" }} />
+          <div style={{ padding: 10, background: "rgba(2,4,8,0.88)", backdropFilter: "blur(20px)", border: "1px solid rgba(0,255,255,0.14)", borderRadius: 2 }}>
+            <div style={{ fontSize: 8, letterSpacing: "0.18em", color: "rgba(0,255,255,0.35)", textTransform: "uppercase", marginBottom: 3 }}>FEED SOURCE</div>
+            <div style={{ fontSize: 9, color: "rgba(0,255,255,0.65)", letterSpacing: "0.08em" }}>ADSB.LOL</div>
+            <div style={{ height: 2, background: "rgba(0,255,255,0.1)", borderRadius: 1, margin: "7px 0 4px", overflow: "hidden" }}>
+              <div style={{ height: "100%", background: "linear-gradient(90deg,rgba(0,255,255,0.6),rgba(0,255,255,1))", borderRadius: 1, width: loading ? "30%" : "100%", transition: "width 0.8s ease" }} />
+            </div>
+            <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", letterSpacing: "0.05em" }}>REFRESH 10s</div>
           </div>
-          <div style={{ fontSize: 8, color: "rgba(0,255,255,0.25)", letterSpacing: "0.05em" }}>REFRESH 10s</div>
         </div>
-      </div>
+      )}
 
       <style>{`
         @keyframes scan { 0% { top:0; opacity:1; } 100% { top:100%; opacity:0.15; } }
